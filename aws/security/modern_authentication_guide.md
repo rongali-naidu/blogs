@@ -247,12 +247,22 @@ Your app does not have to run on AWS for this to work. A User Pool can also act 
 
 **Cognito Identity Pools** are a separate, optional feature, and this part really is AWS-specific. An Identity Pool is not a login system: it swaps a login token for **temporary AWS keys**, so Maria's phone could, for example, upload a photo straight to S3. If your app never calls AWS services directly from the browser or phone, you can ignore it.
 
-| Who or What Is Signing In | Use |
-|---|---|
-| Employees who need AWS accounts or business apps | **IAM Identity Center** |
-| GitHub Actions or EKS workloads that need AWS access | **IAM OIDC Identity Provider** |
-| Customers of your web or mobile app | **Cognito User Pool** |
-| A browser or mobile app that must call AWS services directly | **Cognito Identity Pool** |
+### Who Signs In to What?
+
+| Service | Who Signs In | What They Get Into |
+|---|---|---|
+| **IAM Identity Center** (formerly AWS SSO) | Your own workforce | Your company's AWS accounts, plus business apps like Salesforce or Slack |
+| **IAM Identity Provider** | Mostly software, such as GitHub Actions or EKS workloads; sometimes employees, through SAML | One specific AWS account |
+| **Cognito User Pool** | Customers of an app you build | Your app |
+| **Cognito Identity Pool** (optional add-on) | Users of your app, after they log in | Specific AWS services, called directly from the browser or phone |
+
+**Example:** Acme runs a recipe app on AWS.
+
+- **Priya, an Acme engineer,** signs in with her Acme Okta login through **IAM Identity Center** to manage Acme's AWS accounts.
+- **Acme's GitHub Actions pipeline** uses an **IAM Identity Provider** to deploy the app without stored AWS keys.
+- **Maria, a customer,** signs in to the recipe app through **Cognito**. She never sees AWS.
+
+> **"External" does not mean "another company".** In "external identity provider", *external* means the login system is **outside AWS**, such as your company's own Okta or Shibboleth. People from other companies, such as contractors or partners, can be given access to your AWS accounts too, usually by adding them to your identity provider or setting up a cross-account IAM role, but that is a less common case.
 
 ## 9. REST APIs & Python `requests` Authentication Headers
 
