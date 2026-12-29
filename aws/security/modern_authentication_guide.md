@@ -229,6 +229,31 @@ Neither IAM Identity Center nor direct IAM Identity Providers grant permissions 
 | **Permission Management** | Centralized **Permission Sets** assigned to groups | Individual **IAM Roles** & Trust Policies per account |
 | **Underlying Credential Engine** | **AWS STS** (`ASIA...` temporary credentials) | **AWS STS** (`AssumeRoleWithSAML` / `AssumeRoleWithWebIdentity`) |
 
+### Where Does Amazon Cognito Fit?
+
+The two options above sign people and workloads in to **AWS**. **Amazon Cognito** solves a different problem: signing customers in to **an app you build**.
+
+A **Cognito User Pool** is AWS's hosted **OpenID Connect provider**. Only the hosting is AWS-specific; the protocol is the same standard OIDC that Google and Okta use. In Flow C, replace Google with Cognito and the steps are the same: redirect to login, get a code, and exchange it for an ID Token and Access Token.
+
+The difference is **whose users they are**. With Google, people sign in with an existing Google account. With Cognito, you get your own private user list, without building sign-up, password storage, password reset, or MFA yourself.
+
+**Example:** you build a recipe app.
+
+1. Maria clicks **Sign up**, and Cognito stores her account and password.
+2. When she logs in, Cognito checks the password and gives your app an **ID Token** saying "this is Maria".
+3. Your app verifies the token and lets her in.
+
+Your app does not have to run on AWS for this to work. A User Pool can also act as an **Identity Broker**, accepting logins from Google, Apple, Amazon, or any SAML/OIDC provider, while your app only ever deals with Cognito's tokens.
+
+**Cognito Identity Pools** are a separate, optional feature, and this part really is AWS-specific. An Identity Pool is not a login system: it swaps a login token for **temporary AWS keys**, so Maria's phone could, for example, upload a photo straight to S3. If your app never calls AWS services directly from the browser or phone, you can ignore it.
+
+| Who or What Is Signing In | Use |
+|---|---|
+| Employees who need AWS accounts or business apps | **IAM Identity Center** |
+| GitHub Actions or EKS workloads that need AWS access | **IAM OIDC Identity Provider** |
+| Customers of your web or mobile app | **Cognito User Pool** |
+| A browser or mobile app that must call AWS services directly | **Cognito Identity Pool** |
+
 ## 9. REST APIs & Python `requests` Authentication Headers
 
 Once an application or script holds tokens or STS keys, it attaches them to HTTP calls using one of two distinct header patterns:
@@ -286,10 +311,10 @@ Authorization: AWS4-HMAC-SHA256 Credential=ASIA.../20261228/us-west-2/s3/aws4_re
 
 | Layer | Open-Source / Self-Hosted | Commercial / Cloud SaaS |
 |---|---|---|
-| **Enterprise IdP / OP** | **Shibboleth IdP** (SAML + OIDC plugin), **Keycloak**, **Authentik**, **Gluu** | **Okta**, **Microsoft Entra ID** (Azure AD), **Auth0**, **Ping Identity**, **OneLogin** |
+| **Enterprise IdP / OP** | **Shibboleth IdP** (SAML + OIDC plugin), **Keycloak**, **Authentik**, **Gluu** | **Okta**, **Microsoft Entra ID** (Azure AD), **Auth0**, **Ping Identity**, **OneLogin**, **Amazon Cognito User Pools** (customer logins) |
 | **Social IdPs (OIDC/OAuth)** | — | **Google Identity**, **Login with Amazon (LwA)**, **Sign in with Apple**, **GitHub** |
-| **Cloud SSO / Identity Brokers** | **Keycloak**, **Dex** | **AWS IAM Identity Center (AWS SSO)**, **Okta**, **Microsoft Entra ID** |
+| **Cloud SSO / Identity Brokers** | **Keycloak**, **Dex** | **AWS IAM Identity Center (AWS SSO)**, **Amazon Cognito User Pools**, **Okta**, **Microsoft Entra ID** |
 | **User Directories** | **OpenLDAP**, **FreeIPA**, **Samba AD** | **Microsoft Active Directory**, **JumpCloud**, **Google Cloud Identity** |
 | **SAML SP Middleware** | **Shibboleth SP** (Apache/IIS), **mod_auth_mellon** | Built natively into SaaS platforms (Salesforce, Zoom, Slack, AWS IAM) |
-| **App-Level Libraries** | **Spring Security** (Java), **Passport.js** (Node), **Authlib** (Python), **NextAuth / Auth.js** | **Okta SDKs**, **Auth0 SDKs**, **Firebase Auth**, **AWS Cognito** |
+| **App-Level Libraries** | **Spring Security** (Java), **Passport.js** (Node), **Authlib** (Python), **NextAuth / Auth.js** | **Okta SDKs**, **Auth0 SDKs**, **Firebase Auth**, **AWS Amplify** (for Cognito) |
 | **AWS REST / Auth SDKs** | `requests-aws4auth` (Python), `aws4` (Node.js) | **AWS SDK (`boto3`)**, **AWS CLI (`aws sso login`)**, **AWS STS** |
