@@ -7,7 +7,7 @@ publish: true
 
 # From Text to Answer: How RAG Really Works Under the Hood
 
-*Embeddings, vector stores, GraphRAG and the LLM loop, explained with one running example (AIP-C01 study notes).*
+*Embeddings, vector stores, GraphRAG and the LLM loop, explained with one running example.*
 
 ## The running example
 
@@ -244,20 +244,20 @@ question -> same embedding model -> vector
          -> prompt = question + chunks -> LLM generation loop -> answer
 ```
 
-## Exam cheat sheet
+## Quick reference
 
-| If the question says... | Think... |
+| If you need to... | Use... |
 |---|---|
-| "Find semantically similar content" | Embeddings + vector search (HNSW / ANN) |
-| "Exact codes, IDs, product numbers" | **Hybrid search** (vector + keyword) |
-| "Relationships across documents", "multi-hop" | **GraphRAG** (Bedrock KB + Neptune Analytics) |
-| "Precise retrieval but full context" | **Hierarchical chunking** |
-| "Retrieval returns irrelevant or blurry matches" | Chunk size / semantic chunking / reranker |
-| "Changed the embedding model" | **Re-embed everything** |
-| "Swap Claude for Nova" | No re-embedding needed |
-| "Make output more deterministic" | Low **temperature** (more repeatable, not a strict guarantee) |
-| "Stop output at a marker" | **Stop sequence** |
-| "Measure retrieval quality" | Golden set, recall@k, Bedrock KB evaluation |
-| "GraphRAG ingestion slow or costly" | LLM entity extraction on every chunk |
+| Find semantically similar content | Embeddings + vector search (HNSW / ANN) |
+| Match exact codes, IDs or product numbers | **Hybrid search** (vector + keyword) |
+| Answer questions that span several documents (multi-hop) | **GraphRAG** (Bedrock KB + Neptune Analytics) |
+| Retrieve precisely but keep full context | **Hierarchical chunking** |
+| Fix irrelevant or blurry matches | Chunk size / semantic chunking / reranker |
+| Change the embedding model | **Re-embed everything** |
+| Swap one LLM for another (e.g. Claude for Nova) | No re-embedding needed |
+| Make output more repeatable | Low **temperature** (not a strict guarantee) |
+| Stop output at a marker | **Stop sequence** |
+| Measure retrieval quality | Golden set, recall@k, Bedrock KB evaluation |
+| Explain slow or costly GraphRAG ingestion | LLM entity extraction on every chunk |
 
 **The one sentence to remember:** *Embeddings turn meaning into position; vector search links questions to stored text by position; graphs link facts by relationship; the LLM only ever sees text.*
