@@ -7,7 +7,45 @@ publish: true
 
 # Vector Databases Through Relational Eyes
 
-*If you know tables, rows and indexes, you already know most of a vector database. A companion to [How RAG Really Works Under the Hood](how_rag_works_under_the_hood.md).*
+*If you know tables, rows and indexes, you already know most of a vector database.*
+
+AI applications have made vector databases a common part of the data stack, and their vocabulary can make them look like something entirely new. They mostly aren't. This post explains what vectors are and why they matter, then maps each vector database concept to its relational equivalent, and finishes with the places where the comparison breaks down.
+
+## First, the essentials
+
+### Why do we need vectors at all?
+
+A regular database is great at finding values that **match**. It struggles when the *meaning* matches but the words don't.
+
+A bank customer asks: *"Why did my bank take money from my account?"* The answer sits in a row that says: *"Overdraft fees are $35 per transaction."* A search like `WHERE chunk_text LIKE '%take money%'` finds nothing.
+
+**Vectors** solve this. An **embedding model** (a machine learning model, such as Amazon Titan Text Embeddings) reads a piece of text and returns a fixed-length list of numbers, called a **vector** or **embedding**. The model is trained so that texts with similar meaning get similar numbers.
+
+Here is a toy version with three made-up dimensions:
+
+| Text | money? | complaint? | travel? |
+|---|---|---|---|
+| "Why did my bank take money from my account?" | 0.8 | 0.6 | 0.0 |
+| "Overdraft fees are $35 per transaction." | 0.9 | 0.4 | 0.0 |
+| "Book me a flight to Paris" | 0.1 | 0.0 | 0.9 |
+
+The first two rows are close together, and the third is far away. Real embeddings have hundreds or thousands of dimensions, and no single number has a readable label, but the idea is the same: **"similar meaning" becomes "small distance", and distance is something a database can calculate.**
+
+### What do people use this for?
+
+Searching by meaning is called **semantic search**. Its best-known use today is **RAG (Retrieval-Augmented Generation)**, which lets a large language model (LLM) answer questions from your own documents:
+
+1. **Load:** split documents into small passages called **chunks**, create an embedding for each one, and store both.
+2. **Search:** turn the user's question into an embedding, and find the chunks closest to it.
+3. **Answer:** give those chunks to the LLM along with the question.
+
+The vector database handles the storing and searching. This post uses that banking example throughout.
+
+### The tools in this post
+
+- **pgvector** is an open-source PostgreSQL extension. It adds a vector column type and vector indexes to a database you may already run.
+- **OpenSearch** is an open-source search and analytics engine, built on the Apache Lucene search library. It began in 2021 as a fork of Elasticsearch. It stores data as JSON documents and is widely used for text search and log analytics. It can also index vectors, so it works as a vector database too. AWS offers it as a managed service (**Amazon OpenSearch Service**), including a serverless option.
+- **Amazon Bedrock Knowledge Bases** is a managed AWS service that runs the RAG steps for you, on top of a vector store such as OpenSearch or Aurora PostgreSQL.
 
 ## The idea in one line
 
@@ -16,6 +54,8 @@ A vector database is a database where **one column holds embeddings**, with **a 
 Everything else (tables, rows, keys, filters, replicas, partitions) is familiar.
 
 ## 1. The vocabulary map
+
+Keep this table as a reference. The terms that are new here, such as HNSW and k-NN, are explained in the sections that follow.
 
 | Relational database | Vector database (OpenSearch / pgvector) |
 |---|---|
@@ -83,7 +123,12 @@ SELECT * FROM bank_chunks
 WHERE  published > '2025-01-01';     -- exact, fast
 ```
 
-HNSW answers *closeness* questions:
+A sorted tree can't help with "closest", because a list of 1,024 numbers has no useful sort order. Vector databases use other structures instead:
+
+- **HNSW (Hierarchical Navigable Small World)** links each vector to its near neighbours, forming a graph. A search starts with a few long jumps, like taking a highway, then follows shorter local links until it can't get any closer.
+- **IVF (Inverted File)** groups vectors into clusters, and searches only the clusters nearest to the question.
+
+To see how these work in detail, follow the links in [Further reading](#further-reading). HNSW is the more common choice, and it answers *closeness* questions:
 
 ```sql
 CREATE INDEX idx_embedding ON bank_chunks
@@ -105,6 +150,8 @@ How memory is used depends on the engine. pgvector stores its index on disk like
 **The one real difference:** a vector index **trades a little accuracy for a lot of speed**. A B-tree never does.
 
 ## 4. The query: `ORDER BY distance LIMIT k`
+
+Finding the *k* closest vectors is called a **k-NN (k-nearest neighbours)** query. Closeness is often measured with **cosine distance**, which compares the direction of two vectors: 0 means they point the same way, and larger values mean they are less alike.
 
 Semantic search, written as SQL:
 
@@ -180,7 +227,9 @@ What to do about it:
 | Many-to-many link table | **GraphRAG**: `Chunk —MENTIONS→ Entity` edges in Neptune Analytics |
 | Recursive CTE (multi-hop join) | **Graph traversal**: `Drug → Trial → Patient group` |
 
-GraphRAG is essentially *adding join tables between chunks and entities*, so the system can follow relationships that vector closeness alone could miss. There is a worked example in [the RAG post](how_rag_works_under_the_hood.md#5-graphrag-from-similar-to-connected).
+**GraphRAG** is worth a closer look. Suppose someone asks, *"Which trials gave metformin to patients also taking warfarin?"* One document says metformin was tested in Trial 017. Another says the patients in Trial 017 were on warfarin. Neither chunk answers the question alone, and the second never mentions metformin, so vector closeness may miss it.
+
+GraphRAG uses an LLM to extract entities such as "Trial 017" from each chunk, then stores the links in a graph database such as Amazon Neptune Analytics. In relational terms, it *adds join tables between chunks and entities*, so a search can start from a close match and then follow the links.
 
 ## 6. Scaling: you already know this part
 
@@ -191,7 +240,9 @@ GraphRAG is essentially *adding join tables between chunks and entities*, so the
 
 ## 7. Hybrid search = two indexes, one query
 
-A relational table can have **both** a B-tree and a full-text index. Hybrid search is the same idea, with a full-text index and a vector index over the same rows:
+Vectors capture meaning, but they are weak on exact strings such as error codes, product numbers and account numbers. Keyword search is the opposite. **Hybrid search** runs both and merges the results.
+
+In relational terms, it's one table with a full-text index and a vector index over the same rows. The keyword side usually ranks results with **BM25**, a standard formula that scores a row higher when it contains the search terms, especially rare ones:
 
 ```text
 inverted index (BM25) -> "ERR-4471" exact term match
@@ -199,18 +250,18 @@ HNSW (k-NN)           -> "card stopped working" meaning
                       -> normalize + merge scores -> top k
 ```
 
-**OpenSearch** is a natural fit because it started as a keyword search engine and added vectors later, so both live in one engine. PostgreSQL can do it too, by combining its full-text search with pgvector. For when you need hybrid search, and which Bedrock vector stores support it, see [the RAG post](how_rag_works_under_the_hood.md#4-when-meaning-isn-t-enough-hybrid-search).
+**OpenSearch** is a natural fit because it started as a keyword search engine and added vectors later, so both live in one engine. PostgreSQL can do it too, by combining its full-text search with pgvector.
 
 ## 8. Where the analogy breaks
 
 | Relational intuition | Vector reality |
 |---|---|
-| Queries return only rows that match | There's always a "nearest" row, even if it's irrelevant. Use score thresholds or rerankers |
+| Queries return only rows that match | There's always a "nearest" row, even if it's irrelevant. Use a minimum score, or a **reranker** (a second model that re-sorts the results by relevance) |
 | Changing a column type = `ALTER TABLE` | Changing the **embedding model** = **re-embed every row**; old and new vectors can't be compared |
 | Foreign keys stop orphan rows | OpenSearch enforces none. Delete a source document without cleaning up, and its **old chunks can still feed answers** |
 | A committed row is visible right away | True in pgvector. In OpenSearch, a new document is searchable only **after the next index refresh** |
 | Updates and deletes are routine | Heavy updates and deletes wear down an HNSW index, so plan for merges, vacuuming or rebuilds |
-| The column's meaning is obvious | The 1,024 numbers aren't human-readable; you **evaluate** with golden sets and recall@k |
+| The column's meaning is obvious | The 1,024 numbers aren't human-readable; you **evaluate** with test questions whose right answers you know, and measure how often the right chunk is in the top *k* (**recall@k**) |
 | One correct answer | `ef_search` is a **speed vs recall dial** |
 
 One more trap: unreadable doesn't mean anonymous. Approximate text can sometimes be reconstructed from embeddings, so give the vector column the same access controls as the text column.
@@ -233,6 +284,19 @@ One more trap: unreadable doesn't mean anonymous. Approximate text can sometimes
 - **Exact codes or IDs** → add a full-text index (hybrid search).
 - **Multi-hop questions** → add join tables between chunks and entities (GraphRAG).
 
-If you want to load data into one, [Why Mastering Vector Databases is Important for Data Engineers](vectordb_for_data_engineers.md) covers ways to ingest into OpenSearch.
-
 **One sentence to remember:** *A vector database is a normal table with one extra column and one extra index; the index finds rows by closeness, and the row's text is what the LLM reads.*
+
+## Further reading
+
+**HNSW and IVF in depth**
+
+- [Hierarchical navigable small world](https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world) (Wikipedia): a short overview of HNSW.
+- [A deep dive into IVFFlat and HNSW techniques](https://aws.amazon.com/blogs/database/optimize-generative-ai-applications-with-pgvector-indexing-a-deep-dive-into-ivfflat-and-hnsw-techniques) (AWS Database Blog): how both indexes work in pgvector, with a performance comparison. The best place to start for IVF.
+- pgvector documentation for [HNSW](https://github.com/pgvector/pgvector#hnsw) and [IVFFlat](https://github.com/pgvector/pgvector#ivfflat): index options, query settings and tuning.
+- [Indexing 1M vectors](https://github.com/facebookresearch/faiss/wiki/Indexing-1M-vectors) (Faiss wiki): benchmarks showing how speed and recall change with the HNSW and IVF settings.
+- [Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs](https://arxiv.org/abs/1603.09320) (Malkov and Yashunin): the original HNSW paper.
+
+**Related posts on this blog**
+
+- [How RAG Really Works Under the Hood](how_rag_works_under_the_hood.md): the full journey from a question to an LLM's answer.
+- [Why Mastering Vector Databases is Important for Data Engineers](vectordb_for_data_engineers.md): ways to load data into OpenSearch.
