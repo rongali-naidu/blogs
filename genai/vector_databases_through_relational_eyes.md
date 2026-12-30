@@ -53,7 +53,7 @@ A vector database is a database where **one column holds embeddings**, with **a 
 
 Everything else (tables, rows, keys, filters, replicas, partitions) is familiar.
 
-![Side-by-side comparison. A relational database follows a B-tree of sorted keys to one exact row, 412. A vector database hops through neighbouring points to the three rows closest to the question. Below, familiar terms are paired: row and chunk, primary key and record ID, WHERE clause and metadata filter, full table scan and exact k-NN, full-text index and BM25 keyword search, ALTER TABLE and re-embedding every row.](../images/vector-vs-relational.png)
+![Side-by-side comparison. Storage: a relational table splits facts into typed columns (id, fee_type, amount, year), while a vector table keeps the whole chunk_text plus an embedding column of numbers. Lookup: the relational database follows a B-tree of sorted keys to exactly row 412; the vector database hops through neighbouring points to the rows closest to the question, returning 881, 97 and 412, nearest first. Below, familiar terms are paired: row and chunk, primary key and record ID, WHERE clause and metadata filter, full table scan and exact k-NN, full-text index and BM25 keyword search, ALTER TABLE and re-embedding every row.](../images/vector-vs-relational.png)
 
 ## 1. The vocabulary map
 
